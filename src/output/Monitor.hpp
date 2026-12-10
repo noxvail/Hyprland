@@ -346,6 +346,7 @@ namespace Monitor {
         NColorManagement::SPCPRimaries                              getMasteringPrimaries();
         NColorManagement::SImageDescription::SPCMasteringLuminances getMasteringLuminances();
         NColorManagement::PImageDescription                         getHDRImageDescription(NCMType::eCMType cmType);
+        NColorManagement::PImageDescription                         getClientImageDescription(NColorManagement::PImageDescription base = nullptr) const;
 
         uint32_t                                                    getPreferredReadFormat();
 

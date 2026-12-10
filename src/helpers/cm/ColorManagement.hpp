@@ -8,6 +8,8 @@
 #include "../Color.hpp"
 #include "../../debug/log/Logger.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -290,6 +292,17 @@ namespace NColorManagement {
                 return 1.F;
 
             return referenceLuminance / static_cast<float>(luminances.reference);
+        }
+
+        SImageDescription withClientHdrReferenceLuminance(int sdrMaxLuminance) const {
+            if (!isHDRLike() || sdrMaxLuminance <= 0)
+                return *this;
+
+            auto           copy   = *this;
+            const uint32_t minRef = std::max<uint32_t>(1, static_cast<uint32_t>(std::ceil(copy.luminances.min)));
+            const uint32_t wanted = static_cast<uint32_t>(sdrMaxLuminance);
+            copy.luminances.reference = copy.luminances.max > minRef ? std::clamp(wanted, minRef, copy.luminances.max) : std::max(wanted, minRef);
+            return copy;
         }
 
         float getTFMinLuminance(float sdrMinLuminance = -1.0f) const {

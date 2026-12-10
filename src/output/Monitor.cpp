@@ -603,6 +603,9 @@ bool CMonitor::applyMonitorRuleSoft(Config::CMonitorRule&& pMonitorRule) {
     if (m_activeMonitorRule.m_iccFile.empty()) {
         // only apply explicit cm settings if we have no icc file
 
+        const auto oldImageDescription       = m_imageDescription;
+        const auto oldClientImageDescription = getClientImageDescription();
+
         m_cmType = m_activeMonitorRule.m_cmType;
         switch (m_cmType) {
             case NCMType::CM_AUTO: m_cmType = m_enabled10bit && supportsWideColor() ? NCMType::CM_WIDE : NCMType::CM_SRGB; break;
@@ -622,6 +625,12 @@ bool CMonitor::applyMonitorRuleSoft(Config::CMonitorRule&& pMonitorRule) {
         m_maxAvgLuminance = m_activeMonitorRule.m_maxAvgLuminance;
 
         applyCMType(m_cmType, m_sdrEotf);
+
+        if (oldImageDescription == m_imageDescription && oldClientImageDescription != getClientImageDescription()) {
+            if (PROTO::colorManagement)
+                PROTO::colorManagement->onMonitorImageDescriptionChanged(m_self);
+            g_pHyprRenderer->damageMonitor(m_self.lock());
+        }
 
         m_sdrSaturation = m_activeMonitorRule.m_sdrSaturation;
         m_sdrBrightness = m_activeMonitorRule.m_sdrBrightness;
@@ -2429,6 +2438,18 @@ NColorManagement::PImageDescription CMonitor::getHDRImageDescription(NCMType::eC
         .maxCLL              = maxCLL(),
         .maxFALL             = maxFALL(),
     });
+}
+
+NColorManagement::PImageDescription CMonitor::getClientImageDescription(NColorManagement::PImageDescription base) const {
+    const auto desc = base ? base : m_imageDescription;
+    if (!desc)
+        return desc;
+
+    const auto adjusted = desc->value().withClientHdrReferenceLuminance(m_sdrMaxLuminance);
+    if (adjusted == desc->value())
+        return desc;
+
+    return CImageDescription::from(adjusted);
 }
 
 uint32_t CMonitor::getPreferredReadFormat() {

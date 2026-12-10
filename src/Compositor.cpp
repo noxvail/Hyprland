@@ -982,7 +982,7 @@ PImageDescription CCompositor::getPreferredImageDescription() {
     }
     LOG(Log::WARN, "FIXME: color management protocol is enabled, determine correct preferred image description");
     // should determine some common settings to avoid unnecessary transformations while keeping maximum displayable precision
-    return State::monitorState()->monitors().size() == 1 ? State::monitorState()->monitors()[0]->m_imageDescription :
+    return State::monitorState()->monitors().size() == 1 ? State::monitorState()->monitors()[0]->getClientImageDescription() :
                                                            CImageDescription::from(SImageDescription{.primaries = NColorPrimaries::BT709});
 }
 

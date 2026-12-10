@@ -22,6 +22,37 @@ TEST(ColorManagement, hdrReferenceScaleLeavesSdrDescriptionsUnchanged) {
     EXPECT_FLOAT_EQ(desc.hdrReferenceWhiteScale(40), 1.F);
 }
 
+TEST(ColorManagement, clientHdrReferenceUsesConfiguredSdrMaxLuminance) {
+    const SImageDescription desc{
+        .transferFunction = CM_TRANSFER_FUNCTION_ST2084_PQ,
+        .luminances       = {.min = HDR_MIN_LUMINANCE, .max = 1000, .reference = 203},
+    };
+
+    const auto adjusted = desc.withClientHdrReferenceLuminance(40);
+    EXPECT_EQ(adjusted.luminances.reference, 40U);
+    EXPECT_FLOAT_EQ(adjusted.luminances.min, HDR_MIN_LUMINANCE);
+    EXPECT_EQ(adjusted.luminances.max, 1000U);
+    // Matching window rule value produces no double-dimming when client adopts the advertised reference.
+    EXPECT_FLOAT_EQ(adjusted.hdrReferenceWhiteScale(40), 1.F);
+}
+
+TEST(ColorManagement, clientHdrReferenceClampsToValidBoundsAndSkipsSdr) {
+    const SImageDescription hdrDesc{
+        .transferFunction = CM_TRANSFER_FUNCTION_ST2084_PQ,
+        .luminances       = {.min = 2.5F, .max = 600, .reference = 203},
+    };
+    EXPECT_EQ(hdrDesc.withClientHdrReferenceLuminance(0).luminances.reference, 203U);
+    EXPECT_EQ(hdrDesc.withClientHdrReferenceLuminance(-1).luminances.reference, 203U);
+    EXPECT_EQ(hdrDesc.withClientHdrReferenceLuminance(1).luminances.reference, 3U);
+    EXPECT_EQ(hdrDesc.withClientHdrReferenceLuminance(1000).luminances.reference, 600U);
+
+    const SImageDescription sdrDesc{
+        .transferFunction = CM_TRANSFER_FUNCTION_GAMMA22,
+        .luminances       = {.min = SDR_MIN_LUMINANCE, .max = SDR_MAX_LUMINANCE, .reference = 80},
+    };
+    EXPECT_EQ(sdrDesc.withClientHdrReferenceLuminance(40).luminances.reference, 80U);
+}
+
 TEST(ColorManagement, bt1886KeepsProtocolLuminanceDefaults) {
     const SImageDescription desc{.transferFunction = CM_TRANSFER_FUNCTION_BT1886};
 
