@@ -10,6 +10,19 @@ static constexpr auto LINEAR = CM_TRANSFER_FUNCTION_EXT_LINEAR;
 static constexpr auto SRGB   = CM_TRANSFER_FUNCTION_SRGB;
 static constexpr auto G22    = CM_TRANSFER_FUNCTION_GAMMA22;
 
+TEST(Render, captureUsesMonitorWhiteOnlyForHDRSurfacesOnHDRDisplays) {
+    const SImageDescription hdr{.transferFunction = PQ};
+    const SImageDescription sdr{.transferFunction = SRGB};
+    for (const auto tf : {PQ, HLG, LINEAR}) {
+        const SImageDescription source{.transferFunction = tf};
+        for (const int white : {40, 80, 201, 250})
+            EXPECT_FLOAT_EQ(Render::captureReferenceWhite(source, hdr, white), white);
+        EXPECT_FLOAT_EQ(Render::captureReferenceWhite(source, hdr, -1), 80.F);
+        EXPECT_FLOAT_EQ(Render::captureReferenceWhite(source, sdr, 40), 0.F);
+    }
+    EXPECT_FLOAT_EQ(Render::captureReferenceWhite(sdr, hdr, 40), 0.F);
+}
+
 TEST(Render, tonemapPeakKeepsAbsolutePQPeakOnHDRWorkBuffer) {
     EXPECT_FLOAT_EQ(Render::tonemapShaderMaxLuminance(PQ, LINEAR, 1000, 630, 446, 203), 1000);
 }

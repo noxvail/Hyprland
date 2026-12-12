@@ -1517,10 +1517,14 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
         shaderFeatures |= SH_FEAT_DISCARD;
 
     const bool EXPLICIT_SCENE = ctx.sceneResources() && ctx.sceneResources()->bufferDescription().has_value();
-    const bool skipCM         = !*PENABLECM || !m_cmSupported           /* CM unsupported or disabled */
-        || (!EXPLICIT_SCENE && ctx.m_data.pMonitor->doesNoShaderCM())   /* monitor-only optimization */
-        || !SOURCE_IMAGE_DESCRIPTION->needsCM(TARGET_IMAGE_DESCRIPTION) /* Source and target have matching image descriptions */
-        ;
+    const auto MIRROR         = globalFeatures(ctx);
+    const bool SDR_CAPTURE    = ctx.m_renderingCapture && TARGET_IMAGE_DESCRIPTION == DEFAULT_SRGB_IMAGE_DESCRIPTION;
+    const auto CAPTURE_WHITE  = MIRROR || SDR_CAPTURE ?
+        captureReferenceWhite(SOURCE_IMAGE_DESCRIPTION->value(), ctx.m_data.pMonitor->m_imageDescription->value(), ctx.m_data.pMonitor->m_sdrMaxLuminance) :
+        0.F;
+    const bool skipCM         = !*PENABLECM || !m_cmSupported         /* CM unsupported or disabled */
+        || (!EXPLICIT_SCENE && ctx.m_data.pMonitor->doesNoShaderCM()) /* monitor-only optimization */
+        || (CAPTURE_WHITE == 0.F && !SOURCE_IMAGE_DESCRIPTION->needsCM(TARGET_IMAGE_DESCRIPTION));
 
     if (ctx.m_data.pMonitor->needsACopyFB())
         LOG(Log::TRACE, "CM: render to FB skip={} {} -> {}", skipCM, SOURCE_IMAGE_DESCRIPTION->value(), TARGET_IMAGE_DESCRIPTION->value());
@@ -1564,13 +1568,23 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
         }
 
         if (!shader)
-            shader = getShaderVariant(SH_FRAG_SURFACE, shaderFeatures | globalFeatures(ctx), settings.sourceTF, settings.targetTF);
+            shader = getShaderVariant(SH_FRAG_SURFACE, shaderFeatures | MIRROR, settings.sourceTF, settings.targetTF);
         shader = useShader(shader);
+
+        shader->setUniformFloat(SHADER_CAPTURE_WHITE, CAPTURE_WHITE);
+        if (CAPTURE_WHITE > 0.F && MIRROR) {
+            auto                   conversion = SOURCE_IMAGE_DESCRIPTION->getPrimaries()->convertMatrix(DEFAULT_SRGB_IMAGE_DESCRIPTION->getPrimaries());
+            const auto&            mat        = conversion.mat();
+            std::array<GLfloat, 9> captureMatrix{};
+            for (size_t i = 0; i < captureMatrix.size(); ++i)
+                captureMatrix[i] = sc<GLfloat>(mat[i % 3][i / 3]);
+            shader->setUniformMatrix3fv(SHADER_CAPTURE_MATRIX, 1, false, captureMatrix);
+        }
 
         passCMUniforms(shader, SOURCE_IMAGE_DESCRIPTION, TARGET_IMAGE_DESCRIPTION, true, ctx.m_data.pMonitor->m_sdrMinLuminance, ctx.m_data.pMonitor->m_sdrMaxLuminance, settings);
     } else {
         if (!shader)
-            shader = getShaderVariant(SH_FRAG_SURFACE, shaderFeatures | globalFeatures(ctx));
+            shader = getShaderVariant(SH_FRAG_SURFACE, shaderFeatures | MIRROR);
         shader = useShader(shader);
     }
 

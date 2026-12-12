@@ -2137,6 +2137,13 @@ static bool isHDR2SDR(const NColorManagement::SImageDescription& imageDescriptio
          targetImageDescription.transferFunction == NColorManagement::CM_TRANSFER_FUNCTION_GAMMA22);
 }
 
+float Render::captureReferenceWhite(const SImageDescription& source, const SImageDescription& monitor, int sdrMaxLuminance) {
+    if (!source.isHDRLike() || !monitor.isHDRLike())
+        return 0.F;
+
+    return sdrMaxLuminance > 0 ? sc<float>(sdrMaxLuminance) : SDR_MAX_LUMINANCE;
+}
+
 float Render::tonemapShaderMaxLuminance(eTransferFunction srcTF, eTransferFunction targetTF, float maxLuminance, float dstMaxLuminance, float srcRefLuminance,
                                         float dstRefLuminance) {
     const bool absoluteSource = srcTF == CM_TRANSFER_FUNCTION_ST2084_PQ || srcTF == CM_TRANSFER_FUNCTION_HLG || srcTF == CM_TRANSFER_FUNCTION_EXT_LINEAR;

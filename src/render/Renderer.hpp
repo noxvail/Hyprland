@@ -78,6 +78,8 @@ namespace Render {
         GL::CFramebufferBindingGuard m_bindings;
     };
 
+    float captureReferenceWhite(const NColorManagement::SImageDescription& source, const NColorManagement::SImageDescription& monitor, int sdrMaxLuminance);
+
     float tonemapShaderMaxLuminance(NColorManagement::eTransferFunction srcTF, NColorManagement::eTransferFunction targetTF, float maxLuminance, float dstMaxLuminance,
                                     float srcRefLuminance, float dstRefLuminance);
 

@@ -208,6 +208,26 @@ vec4 fromLinearNit(vec4 color, int tf, vec2 range) {
     return color;
 }
 
+#if SOURCE_TF == CM_TRANSFER_FUNCTION_ST2084_PQ || SOURCE_TF == CM_TRANSFER_FUNCTION_HLG || SOURCE_TF == CM_TRANSFER_FUNCTION_EXT_LINEAR
+#define HDR_CAPTURE 1
+uniform float captureWhite;
+#if USE_MIRROR
+uniform mat3 captureMatrix;
+#endif
+
+vec4 captureSRGB(vec3 linearRGB, vec2 range, float alpha) {
+    vec3 rgb = max(linearRGB * (range.y - range.x) + range.x, vec3(0.0)) / captureWhite;
+    float peak = max(max(rgb.r, rgb.g), rgb.b);
+    const float knee = 0.9;
+    if (peak > knee) {
+        float headroom = 1.0 - knee;
+        float mapped = 1.0 - headroom * headroom / (peak - knee + headroom);
+        rgb *= mapped / peak;
+    }
+    return vec4(tfSRGB(rgb) * alpha, alpha);
+}
+#endif
+
 #if USE_TONEMAP
 #include "tonemap.glsl"
 #endif
@@ -248,6 +268,14 @@ vec4
     pixColor.a   = finalAlpha;
     pixColor.rgb *= pixColor.a;
 #else
+#ifdef HDR_CAPTURE
+#if USE_MIRROR
+    vec3 captureRGB = pixColor.rgb;
+#else
+    if (captureWhite > 0.0)
+        return captureSRGB(convertMatrix * pixColor.rgb, srcTFRange, finalAlpha);
+#endif
+#endif
     pixColor.rgb = convertMatrix * pixColor.rgb;
     if (srcTF != CM_TRANSFER_FUNCTION_LINEAR)
         pixColor = toNit(pixColor, srcTFRange);
@@ -258,9 +286,14 @@ vec4
 #endif
 
 #if USE_MIRROR
-    // TODO HDR -> SDR tonemap
-    vec4 mirrorColor = fromLinearNit(pixColor, CM_TRANSFER_FUNCTION_SRGB,
-                                     srcTF == CM_TRANSFER_FUNCTION_GAMMA22 || srcTF == CM_TRANSFER_FUNCTION_SRGB || srcTF == CM_TRANSFER_FUNCTION_BT1886 ? srcTFRange : vec2(SDR_MIN_LUMINANCE, SDR_MAX_LUMINANCE));
+    vec4 mirrorColor;
+#ifdef HDR_CAPTURE
+    if (captureWhite > 0.0)
+        mirrorColor = captureSRGB(captureMatrix * captureRGB, srcTFRange, finalAlpha);
+    else
+#endif
+        mirrorColor = fromLinearNit(pixColor, CM_TRANSFER_FUNCTION_SRGB,
+                                    srcTF == CM_TRANSFER_FUNCTION_GAMMA22 || srcTF == CM_TRANSFER_FUNCTION_SRGB || srcTF == CM_TRANSFER_FUNCTION_BT1886 ? srcTFRange : vec2(SDR_MIN_LUMINANCE, SDR_MAX_LUMINANCE));
 #endif
     pixColor = fromLinearNit(pixColor, dstTF, dstTFRange);
 #if USE_SDR_MOD
